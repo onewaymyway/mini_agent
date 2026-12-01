@@ -207,6 +207,12 @@ def _handle_from_history(agent, mode: Optional[str] = None) -> None:
     _run_goal(agent, spec)
 
 
+# 协商循环的有界重试：超时/中断（ask 返回 None）最多重问这么多次，之后放弃；
+# 连续空回答达到上限也放弃。避免此前"None/空回答立即重问"造成的无限刷新卡片。
+_NEGOTIATE_MAX_NONE_RETRIES = 1
+_NEGOTIATE_MAX_EMPTY_ANSWERS = 3
+
+
 def _negotiate_loop(builder, spec, agent):
     """展示 GoalSpec 草案，循环收集用户反馈直到 /confirm 或 /cancel。
 
@@ -232,6 +238,8 @@ def _negotiate_loop(builder, spec, agent):
     from mini_agent.ui.terminal import get_terminal
 
     term = get_terminal()
+    none_streak = 0    # 连续"没有回答"（超时/中断）次数
+    empty_streak = 0   # 连续空回答次数
 
     while True:
         R.console.print(spec.render_summary_for_user())
@@ -292,11 +300,23 @@ def _negotiate_loop(builder, spec, agent):
             {"summary": spec.render_summary_for_user()},
             _local_read,
         )
-        user_input = (result or {}).get("answer") or ""
-
-        user_input = user_input.strip()
-        if not user_input:
+        if result is None:
+            # 超时 / 中断 / 无人应答：不是用户的输入，不能当成空字符串重问
+            none_streak += 1
+            if none_streak > _NEGOTIATE_MAX_NONE_RETRIES:
+                R.print_info("[Goal 模式] 长时间没有收到回答，已放弃本次目标协商（未启动执行）。")
+                return None
             continue
+        none_streak = 0
+
+        user_input = str((result or {}).get("answer") or "").strip()
+        if not user_input:
+            empty_streak += 1
+            if empty_streak >= _NEGOTIATE_MAX_EMPTY_ANSWERS:
+                R.print_info("[Goal 模式] 连续多次未输入有效内容，已放弃本次目标协商（未启动执行）。")
+                return None
+            continue
+        empty_streak = 0
         if user_input in ("/confirm", "confirm", "确认"):
             spec.confirmed = True
             return spec
