@@ -193,28 +193,32 @@ def _short_json(value, limit: int = 200) -> str:
 def collect_pending(api: DaemonApi) -> list[PendingItem]:
     """汇总三类待回答项。任一接口失败时该类返回空，不影响其它类。"""
     items: list[PendingItem] = []
+    # 权限与交互统一从 /v1/inbox 读取：它遍历所有活跃会话，与托盘计数
+    # （/v1/desktop/summary 同样复用 inbox）口径一致。旧的
+    # /v1/interactions/pending 只看全局默认 bridge，会漏掉独立会话里的提问，
+    # 出现"气泡提示需要回答、面板却显示没有待处理事项"。
     try:
-        for p in api.permissions_pending():
-            items.append(PendingItem(
-                kind="permission",
-                ref_id=str(p.get("req_id", "")),
-                title=f"审批工具：{p.get('tool_name', '?')}",
-                detail=_short_json(p.get("tool_input", {})),
-            ))
-    except Exception:  # noqa: BLE001
-        pass
-    try:
-        for i in api.interactions_pending():
-            data = i.get("data") or {}
-            options = tuple(str(o) for o in (data.get("options") or []))
-            items.append(PendingItem(
-                kind="interaction",
-                ref_id=str(i.get("req_id", "")),
-                title=str(data.get("question") or data.get("prompt_text") or "需要你回答"),
-                detail=str(data.get("hint") or ""),
-                interaction_kind=str(i.get("kind", "")),
-                options=options,
-            ))
+        for it in api.inbox().get("items", []):
+            kind = it.get("type")
+            if kind == "permission":
+                items.append(PendingItem(
+                    kind="permission",
+                    ref_id=str(it.get("req_id") or ""),
+                    title=f"审批工具：{it.get('tool_name') or it.get('summary') or '?'}",
+                    detail=_short_json(it.get("tool_input") or {}),
+                ))
+            elif kind == "interaction":
+                data = it.get("data") or {}
+                options = tuple(str(o) for o in (data.get("options") or []))
+                items.append(PendingItem(
+                    kind="interaction",
+                    ref_id=str(it.get("req_id") or ""),
+                    title=str(data.get("question") or data.get("prompt") or data.get("prompt_text")
+                              or it.get("summary") or "需要你回答"),
+                    detail=str(data.get("hint") or ""),
+                    interaction_kind=str(it.get("interaction_kind") or ""),
+                    options=options,
+                ))
     except Exception:  # noqa: BLE001
         pass
     try:

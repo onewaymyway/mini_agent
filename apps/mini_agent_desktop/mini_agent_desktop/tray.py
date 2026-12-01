@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from typing import Callable, Optional
 
 from PySide6.QtCore import QObject, Qt, QUrl, Signal
@@ -213,6 +215,7 @@ class TrayUi(QObject):
             self._on_toggle_autostart(checked)
 
     def _open_pending(self) -> None:
+        logging.getLogger("mini_agent_desktop.tray").info("点击气泡 → 打开待处理面板")
         if self._on_open_pending is not None:
             self._on_open_pending()
 

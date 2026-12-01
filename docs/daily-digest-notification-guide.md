@@ -43,3 +43,7 @@
 ```
 PYTHONPATH=src:apps/mini_agent_desktop python3 -m pytest tests/test_daily_digest_notification.py -q
 ```
+
+## 待办面板口径
+
+桌面端「待处理事项」面板与托盘计数共用 `GET /v1/inbox`（遍历所有活跃会话）。点击气泡会打开该面板。若面板为空而气泡仍在，检查托盘日志中是否有「点击气泡 → 打开待处理面板」一行，以区分点击事件是否到达。

@@ -289,12 +289,16 @@ def _api(fake):
 
 
 def test_collect_pending_gathers_three_kinds():
+    # 待办面板改为读取 /v1/inbox（跨会话聚合，与托盘计数同源）
     fake = FakeDaemon({
-        ("GET", "/v1/permissions/pending"): {"permissions": [
-            {"req_id": "p1", "tool_name": "bash", "tool_input": {"command": "rm -rf x"}, "turn_id": "t"}]},
-        ("GET", "/v1/interactions/pending"): {"interactions": [
-            {"req_id": "i1", "kind": "ask_user_choice", "turn_id": "t",
-             "data": {"question": "选哪个？", "options": ["A", "B"]}}]},
+        ("GET", "/v1/inbox"): {"items": [
+            {"type": "permission", "session_id": "s1", "req_id": "p1", "summary": "bash",
+             "tool_name": "bash", "tool_input": {"command": "rm -rf x"}},
+            {"type": "interaction", "session_id": "s2", "req_id": "i1", "summary": "选哪个？",
+             "interaction_kind": "ask_user_choice",
+             "data": {"question": "选哪个？", "options": ["A", "B"]}},
+            {"type": "objective_failed", "summary": "not a pending item"},
+        ]},
         ("GET", "/v1/cron_questions/pending"): {"questions": [
             {"question_id": "q1", "job_id": "job-a", "question": "继续吗？",
              "hint": "", "options": ["是", "否"]}]},

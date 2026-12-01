@@ -8868,6 +8868,8 @@ async def get_inbox(request: Request):
                     "session_id": sid,
                     "req_id": p.get("req_id") or p.get("id"),
                     "summary": p.get("summary") or p.get("tool_name") or "待审批的权限请求",
+                    "tool_name": p.get("tool_name"),
+                    "tool_input": p.get("tool_input") or {},
                     "created_at": p.get("created_at"),
                 })
         except Exception as _mini_agent_exc:
@@ -8882,6 +8884,8 @@ async def get_inbox(request: Request):
                     "session_id": sid,
                     "req_id": it.get("req_id"),
                     "summary": summary,
+                    "interaction_kind": it.get("kind"),
+                    "data": data,
                     "created_at": it.get("created_at"),
                 })
         except Exception as _mini_agent_exc:
