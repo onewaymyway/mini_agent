@@ -144,22 +144,39 @@ def generate_summary_offline(
     用户消息或 LLM 输出为空。`user_turns` 供调用方构造
     `MemoryEntry.key_outcomes`（对齐实时路径取 `user_turns[:3]` 的做法），
     调用方不需要重复调用一次 `_extract_user_turns`。
+
+    Fallback：如果 history 中没有 `USER_INPUT`/`USER_CORRECTION` 消息，
+    但存在 `_type=COMPACT_SUMMARY` 的 assistant 消息（压缩恢复型 session
+    的典型特征），则直接取该消息的文本内容作为摘要——`compact_summary`
+    本身已经是 LLM 生成的结构化 session 摘要，无需再次调用 LLM，
+    避免纯压缩恢复 session 永远被跳过的问题。
     """
     from mini_agent.prompts import pm
+    from mini_agent.history.entry import HType
 
     user_turns = _extract_user_turns(history)
-    if not user_turns:
-        return "", user_turns
+    if user_turns:
+        turns_text = "\n".join(f"- {t[:200]}" for t in user_turns[:10])
+        prompt = pm.render("user/session_summary_request", turns_text=turns_text)
+        resp = llm_client.chat_with_retry(
+            messages=[{"role": "user", "content": prompt}],
+            system=pm.render("system/summarizer"),
+            tools=[],
+            max_retries=10,
+        )
+        return (resp.text or "").strip(), user_turns
 
-    turns_text = "\n".join(f"- {t[:200]}" for t in user_turns[:10])
-    prompt = pm.render("user/session_summary_request", turns_text=turns_text)
-    resp = llm_client.chat_with_retry(
-        messages=[{"role": "user", "content": prompt}],
-        system=pm.render("system/summarizer"),
-        tools=[],
-        max_retries=10,
-    )
-    return (resp.text or "").strip(), user_turns
+    # Fallback：无真实用户输入，检查是否有 compact_summary（压缩恢复型 session）
+    for m in history:
+        if m.get("_type") == HType.COMPACT_SUMMARY:
+            content = m.get("content", "")
+            if isinstance(content, str) and content.strip():
+                # compact_summary 本身已是 LLM 摘要，直接复用，无需二次 LLM 调用
+                # user_turns 留空——key_outcomes 将取 []，这在语义上是合理的：
+                # 压缩恢复 session 没有可供 key_outcomes 的原始用户消息
+                return content.strip(), []
+
+    return "", user_turns
 
 
 # ── [next_doc/growth_advisor_improvement_plan_v4.md 方向一 M3] cron 任务
