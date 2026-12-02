@@ -27,9 +27,6 @@ from mini_agent_desktop.discovery import count_unacked_crash_alerts, resolve_end
 from mini_agent_desktop.attention import KIND_DAILY_DIGEST, QuietHours, ToastPolicy
 from mini_agent_desktop.config import config_path as _desktop_config_path
 from mini_agent_desktop.digest_catchup import DigestToastMemory, pending_digest_event
-from mini_agent_desktop.digest_window import DigestWindow
-from mini_agent_desktop.hotkey import GlobalHotkey
-from mini_agent_desktop.quick import QuickSession
 from mini_agent_desktop.state import TrayModel
 
 
@@ -157,6 +154,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     from mini_agent_desktop.workboard_window import WorkboardWindow
     from mini_agent_desktop.quick_panel import QuickHotkeyBridge, QuickPanel
     from mini_agent_desktop.tray import TrayUi
+    # UI 符号延迟导入：单测 / --check 不需要装 PySide6，与上方 Qt 延迟导入一致
+    from mini_agent_desktop.digest_window import DigestWindow
+    from mini_agent_desktop.hotkey import GlobalHotkey
+    from mini_agent_desktop.quick import QuickSession
 
     log_path = logsetup.default_log_path()
     logsetup.setup_logging(log_path)
