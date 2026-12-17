@@ -269,9 +269,20 @@ class SoftGoalDeriver:
         max_new: int = MAX_NEW_GOALS,
     ) -> "list[GoalNode]":
         """将候选写入 GoalBacklog，不超过 MAX_PENDING_DERIVED 上限，返回新增节点。"""
+        # [ot_129 修复·第二处] 这里原本用 active_goals() 统计 pending，但
+        # active_goals() 只返回 is_active 节点——一旦 agent_derived 的 Goal
+        # 全部停在 paused/draft（active=0），existing_derived 恒为空，slots
+        # 恒等于 MAX_PENDING_DERIVED，上限彻底失效，于是每 6 小时又能再
+        # derive 出 MAX_NEW_GOALS 个新 Goal，形成幽灵目标堆积循环。
+        # 与 derive_candidates() 里 existing_titles 的修复同根因：pending
+        # 上限统计的是"尚未进入终态的 agent_derived Goal"，与它是否 active
+        # 无关，因此必须遍历全量节点再按终态排除。
+        _TERMINAL_STATUSES = {"completed", "abandoned", "failed", "cancelled"}
         existing_derived = [
-            g for g in goal_backlog.active_goals()
-            if g.source == "agent_derived" and g.status == "active"
+            g for g in goal_backlog.all_nodes()
+            if g.is_goal
+            and g.source == "agent_derived"
+            and g.status not in _TERMINAL_STATUSES
         ]
         slots = MAX_PENDING_DERIVED - len(existing_derived)
         if slots <= 0:
