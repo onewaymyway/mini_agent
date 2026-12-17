@@ -33,6 +33,7 @@ from typing import Any, Optional
 ACTOR_USER_CLI = "user:cli"
 ACTOR_USER_API = "user:api"
 ACTOR_CRON_GOAL_CYCLE = "cron:goal_cycle"
+ACTOR_CRON_GOAL_REVIEW = "cron:goal_review"
 ACTOR_CRON_SCHEDULER = "cron:scheduler"
 ACTOR_SYSTEM_OBJECTIVE_EXECUTOR = "system:objective_executor"
 ACTOR_SYSTEM_GOAL_NODE_RETRY = "system:goal_node_retry"

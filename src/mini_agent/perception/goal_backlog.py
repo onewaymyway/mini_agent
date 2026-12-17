@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING, Optional
 
 from mini_agent import time_utils
 from mini_agent.perception.status_provenance import (
+    ACTOR_CRON_GOAL_REVIEW,
     ACTOR_SYSTEM_GOAL_RELEVANCE,
     append_history,
     make_history_entry,
@@ -1865,6 +1866,98 @@ class GoalBacklog:
                 node.consecutive_failures = 0
             node.last_touched_at = time.time()
         return True
+
+    def review_stale_goals(
+        self,
+        *,
+        stale_days: float = 7.0,
+        priority_floor: int = 1,
+        actor: str = ACTOR_CRON_GOAL_REVIEW,
+        paused_policy: str = PAUSED_POLICY_HEAL,
+        dry_run: bool = False,
+    ) -> dict:
+        """把超过 stale_days 天无进展的活跃节点暂停，返回本次审查结果。
+
+        这是 sys:goal_review 的确定性实现。判定口径与
+        evolution/next_action_advisor.py 的 _find_stale_active_goals 完全一致
+        （last_touched_at or created_at、阈值 stale_days、priority >= priority_floor），
+        避免两处各算一套天数。
+
+        状态变更一律走 set_status()，因此每次暂停都会留下 status_history 条目
+        （带 actor 与 reason）。这正是本函数存在的意义：此前 goal_review 由 agent
+        自由裁量、直接改文件，导致 status_history 为空、无法追溯。
+
+        周期性 Goal 的暂停会被 validate_status_write_for_recurring_goal 拦下
+        （paused_policy=heal 时 cron 会自动拉回，暂停无意义），这类节点记入
+        skipped 而不强行写入。
+
+        dry_run=True 时只做判定、不写盘，用于上线前确认不会误伤。
+        """
+        # 必须自己 load()：active_goals()/active_objectives() 直接读内存里的
+        # self._nodes，不会触发加载。GoalBacklog.__init__ 也不加载数据，所以
+        # 调用方若忘记 load()，这里会静默返回 0 个候选——对 cron 这种无人值守
+        # 场景是最危险的失败模式（看起来"审查过了、没有超期目标"，其实什么都没
+        # 看到）。宁可在这里多读一次盘，也不要留这个静默空跑的坑。
+        self.load()
+
+        now = time.time()
+        candidates: list[dict] = []
+
+        # 先只读收集候选：set_status 自己会加锁，绝不能持锁调用它。
+        for node in self.active_goals() + self.active_objectives():
+            if node.priority < priority_floor:
+                continue
+            last_touched = node.last_touched_at or node.created_at
+            if not last_touched:
+                continue
+            days_since = (now - last_touched) / 86400
+            if days_since < stale_days:
+                continue
+            candidates.append(
+                {
+                    "id": node.id,
+                    "title": node.title,
+                    "level": node.level,
+                    "priority": node.priority,
+                    "days_since": round(days_since, 1),
+                }
+            )
+
+        for item in candidates:
+            node = self._nodes.get(item["id"])
+            if node is None:
+                continue
+            if dry_run:
+                item["action"] = "would_pause"
+                continue
+            blocked = validate_status_write_for_recurring_goal(
+                node, "paused", paused_policy=paused_policy
+            )
+            if blocked:
+                item["action"] = "skipped"
+                item["skip_reason"] = blocked
+                continue
+            reason = (
+                f"cron goal_review: 已 {item['days_since']:.0f} 天无进展记录"
+                f"（优先级 {item['priority']}），自动暂停"
+            )
+            ok = self.set_status(node.id, "paused", actor=actor, reason=reason)
+            item["action"] = "paused" if ok else "failed"
+
+        return {
+            "dry_run": dry_run,
+            "stale_days": stale_days,
+            "candidates": candidates,
+            "paused": [c["id"] for c in candidates if c["action"] == "paused"],
+            "would_pause": [
+                c["id"] for c in candidates if c["action"] == "would_pause"
+            ],
+            "skipped": [
+                {"id": c["id"], "reason": c.get("skip_reason", "")}
+                for c in candidates
+                if c["action"] == "skipped"
+            ],
+        }
 
     def subtree_ids(self, node_id: str) -> list[str]:
         """返回以 node_id 为根的子树全部节点 id（自身排第一个）。只读。
