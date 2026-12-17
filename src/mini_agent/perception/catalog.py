@@ -126,15 +126,28 @@ def append_knowledge_event(
     index = None
     if index_path is not None:
         index = _read_json(index_path, {}) or {}
-    # 行号来源优先用索引里缓存的计数器（O(1)），没有索引时才退化为扫描计数
-    # （只会发生在 index_path=None 的旧调用路径上，此时行号本来也用不到）。
-    if index is not None and "_line_count" in index:
-        line_no = index["_line_count"]
-    elif path.exists():
+    # 行号必须与 jsonl 的真实行数对齐，否则侧车索引里记的行号会指向错误的记录。
+    #
+    # 历史实现是「优先用索引里缓存的 _line_count（O(1)），没有索引时才扫描计数」，
+    # 这个缓存计数器没有任何自愈能力：一旦索引被回滚、重建或解析失败
+    # （_read_json 吞异常返回 {}，此时 index 非 None 但没有 _line_count 键），
+    # 计数器就会永久落后于 jsonl 实际行数，而每次追加只 +1，永远追不回来——
+    # 表现为 _line_count 比真实行数少 N 行，且这 N 行在索引里完全查不到。
+    #
+    # 现在改为取 max(缓存值, 真实行数)：
+    #   - 正常路径下两者相等，行为与原来一致；
+    #   - 缓存落后时自动追上真实行数（自愈）；
+    #   - 缓存超前（jsonl 被外部截断/回滚）时保留缓存值，避免行号回退到
+    #     已索引过的行上造成重复。
+    # 代价是每次追加多一次 O(行数) 扫描；jsonl 目前约 7MB/3 万行，可接受。
+    actual_line_count = 0
+    if path.exists():
         with path.open("r", encoding="utf-8") as f:
-            line_no = sum(1 for _ in f)
+            actual_line_count = sum(1 for line in f if line.strip())
+    if index is not None and isinstance(index.get("_line_count"), int):
+        line_no = max(index["_line_count"], actual_line_count)
     else:
-        line_no = 0
+        line_no = actual_line_count
 
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
