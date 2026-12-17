@@ -204,7 +204,8 @@ class SoftGoalDeriver:
         rejected_keys = self._load_rejected_keys()
         existing_titles = {
             _DeriveCandidate(title=g.title, description="", source_tag="").dedupe_key()
-            for g in goal_backlog.active_goals()
+            for g in goal_backlog.all_nodes()
+            if g.is_goal
         }
 
         all_candidates: list[_DeriveCandidate] = []
