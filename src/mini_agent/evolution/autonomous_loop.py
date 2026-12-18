@@ -929,11 +929,13 @@ class AutonomousLoop:
             if not other_candidates:
                 return
 
-            existing_drafts = [
-                g for g in self._goal_backlog.all_nodes()
-                if g.source == "agent_derived" and g.status == "draft"
-            ]
-            slots = MAX_PENDING_DERIVED - len(existing_drafts)
+            # [ot_140] 这里原本只统计 status == "draft"，于是 paused 的
+            # agent_derived Goal 完全不计入，slots 恒等于 MAX_PENDING_DERIVED，
+            # 上限失效——与 SoftGoalDeriver.commit_goals() 的 ot_129 第二处
+            # 同源缺陷，但本路径直接调 add_goal() 绕过了 commit_goals()，
+            # 所以那处修复覆盖不到这里。统计口径已抽到
+            # GoalBacklog.pending_derived_count() 作为单一权威入口，两处共用。
+            slots = MAX_PENDING_DERIVED - self._goal_backlog.pending_derived_count()
             if slots <= 0:
                 return
 

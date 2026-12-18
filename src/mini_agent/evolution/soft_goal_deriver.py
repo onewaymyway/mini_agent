@@ -277,14 +277,10 @@ class SoftGoalDeriver:
         # 与 derive_candidates() 里 existing_titles 的修复同根因：pending
         # 上限统计的是"尚未进入终态的 agent_derived Goal"，与它是否 active
         # 无关，因此必须遍历全量节点再按终态排除。
-        _TERMINAL_STATUSES = {"completed", "abandoned", "failed", "cancelled"}
-        existing_derived = [
-            g for g in goal_backlog.all_nodes()
-            if g.is_goal
-            and g.source == "agent_derived"
-            and g.status not in _TERMINAL_STATUSES
-        ]
-        slots = MAX_PENDING_DERIVED - len(existing_derived)
+        # [ot_140] 统计口径已抽到 GoalBacklog.pending_derived_count() 作为
+        # 单一权威入口，与 AutonomousLoop._maybe_propose_goals_on_exhaustion()
+        # 共用，避免两处各写一份口径不一致的 pending 统计。
+        slots = MAX_PENDING_DERIVED - goal_backlog.pending_derived_count()
         if slots <= 0:
             return []
         new_goals = []

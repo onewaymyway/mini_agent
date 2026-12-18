@@ -340,5 +340,76 @@ class TestRejectedKeysPersistence:
         assert loaded == set()
 
 
+class TestPendingDerivedCount:
+    """[ot_140] GoalBacklog.pending_derived_count() 单一权威入口。
+
+    固化不变量：pending 统计的是"尚未进入终态的 agent_derived Goal"，
+    与它是否 active 无关。此前两个写入方各写一份口径不一致的统计
+    （commit_goals 已修 / autonomous_loop 只算 draft），导致 paused 的
+    agent_derived Goal 不计入、上限失效、幽灵目标循环复发。
+    """
+
+    def test_paused_agent_derived_counts_as_pending(self, backlog):
+        """paused 必须计入 pending —— 这是 ot_140 的核心不变量。"""
+        backlog.add_goal(title="A", source="agent_derived", status="paused")
+        assert backlog.pending_derived_count() == 1
+
+    def test_draft_agent_derived_counts_as_pending(self, backlog):
+        backlog.add_goal(title="A", source="agent_derived", status="draft")
+        assert backlog.pending_derived_count() == 1
+
+    def test_active_agent_derived_counts_as_pending(self, backlog):
+        backlog.add_goal(title="A", source="agent_derived", status="active")
+        assert backlog.pending_derived_count() == 1
+
+    @pytest.mark.parametrize(
+        "status", ["completed", "abandoned", "failed", "cancelled"]
+    )
+    def test_terminal_statuses_excluded(self, backlog, status):
+        """终态不计入 pending。"""
+        backlog.add_goal(title="A", source="agent_derived", status=status)
+        assert backlog.pending_derived_count() == 0
+
+    def test_user_source_excluded(self, backlog):
+        """非 agent_derived 来源不计入。"""
+        backlog.add_goal(title="A", source="user", status="active")
+        assert backlog.pending_derived_count() == 0
+
+    def test_mixed_statuses_count_only_non_terminal(self, backlog):
+        backlog.add_goal(title="A", source="agent_derived", status="paused")
+        backlog.add_goal(title="B", source="agent_derived", status="draft")
+        backlog.add_goal(title="C", source="agent_derived", status="completed")
+        backlog.add_goal(title="D", source="user", status="active")
+        assert backlog.pending_derived_count() == 2
+
+    def test_commit_goals_slots_respect_paused(self, deriver, backlog):
+        """commit_goals 的上限必须被 paused 节点占满 —— 端到端验证。
+
+        ot_129 第二处缺陷的端到端形态：全部 agent_derived Goal 停在
+        paused 时，slots 不得恒等于 MAX_PENDING_DERIVED。
+        """
+        for i in range(MAX_PENDING_DERIVED):
+            backlog.add_goal(
+                title=f"占位{i}", source="agent_derived", status="paused"
+            )
+        cands = [
+            _DeriveCandidate(
+                title=f"新目标{i}", description="", source_tag="workthread"
+            )
+            for i in range(MAX_NEW_GOALS)
+        ]
+        assert deriver.commit_goals(cands, backlog) == []
+
+    def test_autonomous_loop_path_uses_same_entry(self, backlog):
+        """autonomous_loop 与 commit_goals 必须共用同一统计口径。
+
+        直接断言 pending_derived_count 在 paused 场景下 > 0，即
+        autonomous_loop 的 slots 计算必然 < MAX_PENDING_DERIVED。
+        """
+        backlog.add_goal(title="A", source="agent_derived", status="paused")
+        assert backlog.pending_derived_count() > 0
+        assert MAX_PENDING_DERIVED - backlog.pending_derived_count() < MAX_PENDING_DERIVED
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

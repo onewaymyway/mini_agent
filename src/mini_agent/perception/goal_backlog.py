@@ -1111,6 +1111,32 @@ class GoalBacklog:
         """
         return sorted(self._nodes.values(), key=lambda n: n.priority, reverse=True)
 
+    # [ot_140] "尚未进入终态的 agent_derived Goal 数量" 的单一权威入口。
+    # 此前这个统计在两个写入方各写了一份，且两份口径不一致：
+    #   - SoftGoalDeriver.commit_goals() 已修（ot_129 第二处）：遍历全量
+    #     节点 + 按终态集合排除；
+    #   - AutonomousLoop._maybe_propose_goals_on_exhaustion() 未修：只统计
+    #     status == "draft"，于是 paused 的 agent_derived Goal 完全不计入，
+    #     slots 恒等于 MAX_PENDING_DERIVED，上限失效。
+    # 两处口径不同会导致"修一处漏一处"，故抽到这里共用。判定标准：pending
+    # 统计的是"尚未进入终态的 agent_derived Goal"，与它是否 active 无关。
+    PENDING_DERIVED_TERMINAL_STATUSES = frozenset(
+        {"completed", "abandoned", "failed", "cancelled"}
+    )
+
+    def pending_derived_count(self, source: str = "agent_derived") -> int:
+        """返回尚未进入终态的指定来源 Goal 数量（默认 agent_derived）。
+
+        供 SoftGoalDeriver.commit_goals() 与
+        AutonomousLoop._maybe_propose_goals_on_exhaustion() 共用，避免两处
+        各自维护一份口径不一致的 pending 统计（ot_140 根因）。
+        """
+        terminal = self.PENDING_DERIVED_TERMINAL_STATUSES
+        return sum(
+            1 for n in self._nodes.values()
+            if n.is_goal and n.source == source and n.status not in terminal
+        )
+
     def get(self, node_id: str) -> Optional[GoalNode]:
         return self._nodes.get(node_id)
 
