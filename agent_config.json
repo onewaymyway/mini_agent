@@ -9,7 +9,8 @@
   "memory_enabled": true,
   "memory": {
     "per_turn_retrieval_enabled": false,
-    "wiki_quarantine_llm_repair_enabled": true
+    "wiki_quarantine_llm_repair_enabled": true,
+    "max_entries": 5000
   },
   "debug": {
     "capability_enabled": true
