@@ -1114,9 +1114,6 @@ class GoalBacklog:
     def get(self, node_id: str) -> Optional[GoalNode]:
         return self._nodes.get(node_id)
 
-    def all_nodes(self) -> list[GoalNode]:
-        return list(self._nodes.values())
-
     # ── 写入 ──────────────────────────────────────────────────────────────────
 
     def add_goal(
