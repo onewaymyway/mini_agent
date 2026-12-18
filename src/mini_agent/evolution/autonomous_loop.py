@@ -910,11 +910,29 @@ class AutonomousLoop:
 
         节奏控制复用 `SoftGoalDeriver.should_derive()`（同一个
         DERIVE_INTERVAL_SECONDS 冷却窗口，避免跟 autonomous 档位的
-        derive 抢同一份节奏状态文件产生混乱调用）+ 独立统计当前待确认的
-        draft 数量（不占用 autonomous 档位统计"active agent_derived"的
-        MAX_PENDING_DERIVED 名额，两者是两个池子，互不影响彼此的上限）。
+        derive 抢同一份节奏状态文件产生混乱调用）+ 统计当前待确认的提案数量。
+
+        [ot_140] 此处口径已统一：本方法不再自己数 status == "draft"，而是调
+        GoalBacklog.pending_derived_count()，与 SoftGoalDeriver.commit_goals()
+        共用同一个权威入口。旧注释说的"两个池子、互不影响彼此上限"已不成立——
+        两条写入路径共用同一个 MAX_PENDING_DERIVED 名额，这正是 ot_140 要修的
+        "修一处漏两处"根因（本路径直接调 add_goal() 绕过 commit_goals()，所以
+        只改 commit_goals 覆盖不到这里）。
         """
         try:
+            # [ot_140 第①处·经复核判定为「有意如此」，非缺陷] 这里刻意只认
+            # status == "active"（GoalNode.is_active 的定义），paused 不计入。
+            # 理由：本方法的触发条件是「目标耗尽」——paused 的 Goal 用户已明确
+            # 暂停、调度器不会碰，从「还有没有正在做的活」这个角度看确实算耗尽，
+            # 此时给出下一个建议是预期行为，而不是 bug。
+            #
+            # 曾担心的副作用是「用户一直没回应旧提案，Agent 每 6 小时又叠一条新
+            # 提案」造成刷屏。该风险不由本守卫负责，而是由下面 slots 的
+            # pending_derived_count() 上限（MAX_PENDING_DERIVED）兜住——提案总数
+            # 有界，不会无限增长。所以这里不需要把 paused/draft 也算进「未清空」。
+            #
+            # 修改前请先确认你要解决的是「提案数量无上限」（→ 改 slots 口径），
+            # 而不是「paused 时不该提案」（→ 那是产品语义变更，需用户确认）。
             if self._goal_backlog.active_goals() or self._goal_backlog.active_objectives():
                 return  # backlog 没清空，不需要主动建议
 

@@ -10,7 +10,11 @@ evolution/soft_goal_deriver.py — 软目标 derive（autonomous 档位专属）
 
 节奏治理：
   - 通过 consolidation_rhythm.json 记录上次 derive 时间，最少间隔 DERIVE_INTERVAL_SECONDS
-  - 若 GoalBacklog 中 agent_derived 类 active Goal 已有 MAX_PENDING_DERIVED 个，跳过
+  - 若 GoalBacklog 中 agent_derived 类的【非终态】Goal 已有 MAX_PENDING_DERIVED 个，
+    跳过。[ot_129/ot_140] 口径已修正：旧文档写的"active Goal"是错的——实际统计
+    的是所有非终态（draft/paused/active 等，排除 abandoned/cancelled/completed/
+    failed），权威入口为 GoalBacklog.pending_derived_count()，由本模块 commit_goals()
+    与 AutonomousLoop._maybe_propose_goals_on_exhaustion() 共用。
 
 用户体验：
   - derive 出的 Goal 会在 /digest 中以"💡 Agent 建议"形式展示
@@ -39,7 +43,7 @@ STALE_WORKTHREAD_DAYS   = 30     # WorkThread next_suggested 超过此天数无�
 T1_THRESHOLD            = 3      # LessonGroup total_occurrence 高频门槛
 DERIVE_INTERVAL_SECONDS = 21600  # 最少 6 小时 derive 一次
 MAX_NEW_GOALS           = 2      # 每次 derive 最多产生新 Goal 数量
-MAX_PENDING_DERIVED     = 5      # GoalBacklog 中 agent_derived active Goal 上限
+MAX_PENDING_DERIVED     = 5      # GoalBacklog 中 agent_derived 非终态 Goal 上限（见 pending_derived_count）
 REJECTED_TTL_SECONDS    = 30 * 86400  # rejected goal 的去重窗口（30 天）
 
 # ── [方案三] 好奇心评分常量 ─────────────────────────────────────────────────
