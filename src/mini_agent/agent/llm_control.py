@@ -191,7 +191,7 @@ class LLMControlMixin:
                 model=resolved_model,
                 api_key=api_key,
                 requires_api_key=(provider not in ("ollama", "local")),
-                trust_env=resolve_trust_env(self.cfg),
+                trust_env=resolve_trust_env(self.cfg, provider),
             )
             new_client = _agent_pkg.create_client(new_cfg)
             entry = ProviderEntry(config=new_cfg, client=new_client, key_pool=None)

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Optional
 
-from .base import LLMConfig, LLMResponse, ToolSchema
+from .base import LLMConfig, LLMResponse, ToolSchema, resolve_trust_env
 
 import logging
 
@@ -273,7 +273,7 @@ class LLMHelper:
             requires_api_key=base_cfg.requires_api_key,
             use_system_tool_call=base_cfg.use_system_tool_call,
             system_message_format=base_cfg.system_message_format,
-            trust_env=base_cfg.trust_env,
+            trust_env=resolve_trust_env(self._cfg, override_provider or base_cfg.provider),
         )
         client = create_client(llm_cfg)
         import time as _time

@@ -976,8 +976,9 @@ class LLMClientPool:
                 "system_message_format",
                 getattr(cfg, "system_message_format", "system_field"),
             ),
-            # 条目显式写 trust_env 优先，否则沿用全局 llm_network.trust_env
-            trust_env=bool(item.get("trust_env", resolve_trust_env(cfg))),
+            # 优先级见 llm/base.py resolve_trust_env：链条目 > providers.json >
+            # provider_trust_env > 全局 llm_network.trust_env > provider 内置默认
+            trust_env=resolve_trust_env(cfg, provider, item),
         )
 
 

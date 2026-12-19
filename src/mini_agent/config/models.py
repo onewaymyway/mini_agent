@@ -734,20 +734,35 @@ class EcosystemPositioningConfig:
 class LLMNetworkConfig:
     """LLM 调用的网络层配置（只影响 LLM provider 的 HTTP 请求）。
 
-    trust_env — 是否让 LLM 请求遵循进程环境/系统里的代理设置（默认 True，
-      与引入本配置前的行为完全一致）。
+    trust_env — 是否让 LLM 请求遵循进程环境/系统里的代理设置（未设置时按 provider
+      内置默认值，多数为 True，与引入本配置前的行为完全一致）。
 
       True  : SDK / urllib 的默认行为，读取 HTTP_PROXY / HTTPS_PROXY / ALL_PROXY /
               NO_PROXY，以及 Windows / macOS 的系统代理设置。
-      False : 强制直连。忽略上述所有环境变量和系统代理，所有 LLM 请求不经任何代理。
+      False : 强制直连。忽略上述所有环境变量和系统代理，LLM 请求不经任何代理。
 
-    只作用于 LLM provider（openai 兼容系 / anthropic / ollama）。web_search、
+    只作用于 LLM provider（openai 兼容系 / anthropic / ollama / nvidia）。web_search、
     通知 webhook、代理池自身等其它网络调用不受影响，仍按各自逻辑处理。
+    按 provider 的覆盖见 provider_trust_env 及下方优先级说明。
 
-    providers 链（providers.json / agent_config.json 的 providers 条目）里的单个
-    条目可以写同名字段 ``"trust_env"`` 覆盖这里的全局值。
+    trust_env 为 None 表示"未设置"：解析时按 provider 内置默认值决定（见
+    ``llm.base.PROVIDER_DEFAULT_TRUST_ENV``，目前仅 nvidia 默认直连），其余 provider
+    视为 True。显式写 true / false 则对所有未被单独覆盖的 provider 生效。
+
+    provider_trust_env — 按 provider 名单独指定，键为 provider 名（如 "agnes"），
+      值为 bool。优先级高于全局 trust_env，低于链条目显式写的 "trust_env"。
+      providers.json 的 ``providers.<name>.trust_env`` 会被折叠进这里，且优先于
+      agent_config.json 里的同名条目（见 config/loader.py）。
+
+    完整优先级（从高到低）：
+      1. 链条目显式写的 "trust_env"
+      2. providers.json 的 providers.<name>.trust_env
+      3. provider_trust_env.<name>
+      4. trust_env（全局，显式设置时）
+      5. provider 内置默认值（nvidia: false，其余 true）
     """
-    trust_env: bool = True
+    trust_env: Optional[bool] = None
+    provider_trust_env: dict = field(default_factory=dict)
 
 
 @dataclass

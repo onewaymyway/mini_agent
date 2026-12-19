@@ -77,7 +77,9 @@ def local_server():
 # ── 1. 配置 ──────────────────────────────────────────────────────────────
 
 def test_default_is_backward_compatible():
-    assert AppConfig().llm_network.trust_env is True
+    # 全局默认为"未设置"（None），解析后对普通 provider 仍是 True（与改动前一致）
+    assert AppConfig().llm_network.trust_env is None
+    assert resolve_trust_env(AppConfig(api_key="k"), "openai") is True
     assert LLMConfig(provider="openai", model="m").trust_env is True
 
 
@@ -85,7 +87,7 @@ def test_agent_config_json_block_is_loaded():
     blocks = load_all_nested_blocks({"llm_network": {"trust_env": False}})
     assert blocks["llm_network"].trust_env is False
     blocks = load_all_nested_blocks({})
-    assert blocks["llm_network"].trust_env is True
+    assert blocks["llm_network"].trust_env is None
 
 
 # ── 2. LLMConfig 传递 ────────────────────────────────────────────────────
@@ -165,3 +167,51 @@ def test_anthropic_direct_when_trust_env_false(dead_env_proxy, local_server):
     off = create_client(LLMConfig(provider="anthropic", model="m", api_key="k",
                                   base_url=local_server, trust_env=False, timeout=5))
     assert "pong" in off.chat(_msgs(), "", []).text
+
+
+# ── 6. provider 级覆盖与优先级 ───────────────────────────────────────────
+
+def _cfg(global_val=None, per_provider=None):
+    return AppConfig(api_key="k", llm_network=LLMNetworkConfig(
+        trust_env=global_val, provider_trust_env=dict(per_provider or {})))
+
+
+def test_provider_map_overrides_global():
+    cfg = _cfg(global_val=False, per_provider={"agnes": True})
+    assert resolve_trust_env(cfg, "agnes") is True
+    assert resolve_trust_env(cfg, "openai") is False
+
+
+def test_chain_item_beats_provider_map():
+    cfg = _cfg(global_val=False, per_provider={"agnes": True})
+    item = {"provider": "agnes", "model": "m", "api_key": "k", "trust_env": False}
+    assert LLMClientPool._build_llm_config(item, cfg).trust_env is False
+
+
+def test_providers_block_value_used_in_chain_build():
+    # providers.json 的 providers.<name>.trust_env 经 loader 折叠进 provider_trust_env
+    cfg = _cfg(global_val=False, per_provider={"agnes": True})
+    item = {"provider": "agnes", "model": "m", "api_key": "k"}
+    assert LLMClientPool._build_llm_config(item, cfg).trust_env is True
+
+
+def test_unset_global_nvidia_defaults_direct():
+    cfg = _cfg()
+    assert resolve_trust_env(cfg, "nvidia") is False
+    assert resolve_trust_env(cfg, "openai") is True
+    # 显式全局 true 应覆盖 nvidia 内置默认
+    assert resolve_trust_env(_cfg(global_val=True), "nvidia") is True
+
+
+def test_nvidia_factory_path_is_direct_by_default():
+    item = {"provider": "nvidia", "model": "m", "api_key": "nvapi-x"}
+    llm_cfg = LLMClientPool._build_llm_config(item, _cfg())
+    assert llm_cfg.trust_env is False
+    assert create_client(llm_cfg)._http.trust_env is False
+
+
+def test_override_resolution_uses_target_provider():
+    cfg = _cfg(global_val=False, per_provider={"agnes": True})
+    # _chat_override / switch_to_provider_default 对目标 provider 单独解析
+    assert resolve_trust_env(cfg, "agnes") is True
+    assert resolve_trust_env(cfg, "anthropic") is False

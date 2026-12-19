@@ -900,6 +900,14 @@ def load_config(
     cycle_patrol_cfg = _nested_blocks["cycle_patrol"]
     # LLM 请求网络层配置：llm_network.trust_env=false 强制 LLM 直连（忽略环境/系统代理）
     llm_network_cfg = _nested_blocks["llm_network"]
+    # 按 provider 的代理开关：providers.json 的 providers.<name>.trust_env 折叠进
+    # llm_network.provider_trust_env，且优先于 agent_config.json 的同名条目。
+    # 见 config/models.py LLMNetworkConfig 的优先级说明。
+    _merged_provider_trust_env: dict = dict(llm_network_cfg.provider_trust_env or {})
+    for _pname, _psettings in (_providers_cfg.get("providers") or {}).items():
+        if isinstance(_psettings, dict) and _psettings.get("trust_env") is not None:
+            _merged_provider_trust_env[str(_pname)] = bool(_psettings["trust_env"])
+    llm_network_cfg.provider_trust_env = _merged_provider_trust_env
 
     cfg = AppConfig(
         api_key=api_key,

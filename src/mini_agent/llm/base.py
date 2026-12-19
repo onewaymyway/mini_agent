@@ -333,14 +333,50 @@ class LLMConfig:
             requires_api_key=(provider not in ("ollama", "local")),
             use_system_tool_call=use_system_tc,
             system_message_format=sys_msg_fmt,
-            trust_env=resolve_trust_env(cfg),
+            trust_env=resolve_trust_env(cfg, provider),
         )
 
 
-def resolve_trust_env(cfg: Any) -> bool:
-    """读取 AppConfig.llm_network.trust_env；缺失（旧 cfg / 测试替身）时按默认 True。"""
+# provider 内置默认的代理开关（仅在用户未显式配置时生效）。
+# nvidia 历史上硬编码直连，保留该默认以免未配置用户的行为变化。
+PROVIDER_DEFAULT_TRUST_ENV: dict = {
+    "nvidia": False,
+}
+
+
+def resolve_trust_env(
+    cfg: Any,
+    provider: Optional[str] = None,
+    item: Optional[dict] = None,
+) -> bool:
+    """解析某个 provider 调用应使用的 trust_env（是否遵循环境/系统代理）。
+
+    优先级（从高到低，见 config/models.py LLMNetworkConfig）：
+      1. item（链条目 dict）显式写的 "trust_env"
+      2. providers.json 的 providers.<name>.trust_env  ─┐ loader 已折叠进
+      3. llm_network.provider_trust_env.<name>          ─┘ provider_trust_env
+      4. llm_network.trust_env（全局，显式设置时）
+      5. PROVIDER_DEFAULT_TRUST_ENV[provider]，缺省为 True
+
+    cfg 缺失或为旧版 / 测试替身时按默认 True 处理。
+    """
+    if item is not None and item.get("trust_env") is not None:
+        return bool(item["trust_env"])
+
     block = getattr(cfg, "llm_network", None)
-    return bool(getattr(block, "trust_env", True))
+
+    if provider:
+        per_provider = getattr(block, "provider_trust_env", None) or {}
+        if isinstance(per_provider, dict) and per_provider.get(provider) is not None:
+            return bool(per_provider[provider])
+
+    global_val = getattr(block, "trust_env", None)
+    if global_val is not None:
+        return bool(global_val)
+
+    if provider and provider in PROVIDER_DEFAULT_TRUST_ENV:
+        return PROVIDER_DEFAULT_TRUST_ENV[provider]
+    return True
 
 
 # ── API key 脱敏 ──────────────────────────────────────────────────────────────

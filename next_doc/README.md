@@ -321,3 +321,10 @@ Explorer 重构、原始结果与混合合并、三层改进、trace 回放。
 15. `comic_sfx_wrap_record.md` — 实施记录：音效重叠与换行修复（按 52% 宽度换行，放不下缩小或省略）
 16. `comic_auto_pages_record.md` — 实施记录：自动页数由代码按关键情节数计算（不再由模型决定）
 17. `comic_character_piece_record.md` — 实施记录：以角色为主角的小故事与小笑话（视角、字数限制、接续漫画）
+
+## llm_provider_trust_env（LLM 按 provider 的代理开关，单篇主线）
+
+让 LLM 请求按 provider 决定是否走系统代理（如 agnes 走代理，其余直连）。
+
+1. `llm_provider_trust_env_plan.md` — 计划：按 provider 的 trust_env 优先级与配置位置
+2. `llm_provider_trust_env_implementation_record.md` — 实施记录：落地的改动、测试与已知限制

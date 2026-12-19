@@ -135,7 +135,7 @@ class TestNvidiaConfig(unittest.TestCase):
             original_init(self_c, **{k: v for k, v in kwargs.items()
                                       if k not in ("verify", "trust_env")})
 
-        cfg = make_cfg(api_key="nvapi-mykey")
+        cfg = make_cfg(api_key="nvapi-mykey", trust_env=False)  # 配置决定 trust_env
         with patch.object(httpx.Client, "__init__", mock_init):
             try:
                 p = NvidiaProvider(cfg)

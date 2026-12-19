@@ -5950,6 +5950,36 @@ def run_daily_cycle(
         llm_helper=llm_helper, web_search_fn=web_search_fn, profile=profile,
     )
 
+    # [ot_142 fix] 更新 growth_advisor_state.json 汇总字段：
+    # last_scan_cycle、last_scan_timestamp、monthly_stats
+    # 这三个字段此前从未在代码中被写入，导致 state 文件长期陈旧
+    # （last_scan_cycle 停留在 cycle_20261128，monthly_stats 停留在 2026-11）
+    # 即使 cron 实际每天都在成功运行（JSONL created_at 为权威时间源）。
+    # 修复：在 run_daily_cycle() 统一收尾处写入，无论调用方是 cron、CLI 还是 HTTP。
+    try:
+        state = _load_growth_state(paths)
+        # 当前周期标识：cycle_YYYYMMDD
+        today_str = time.strftime("%Y%m%d", time.localtime())
+        state["last_scan_cycle"] = f"cycle_{today_str}"
+        # ISO 格式时间戳
+        state["last_scan_timestamp"] = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime())
+        # 月度统计：累计本月生成的报告数、当前月份、最后生成报告的周期
+        current_month = time.strftime("%Y-%m", time.localtime())
+        monthly = dict(state.get("monthly_stats") or {})
+        # 如果月份变了，重置计数
+        if monthly.get("period") != current_month:
+            monthly = {"reports_generated": 0, "period": current_month, "last_report_cycle": ""}
+        # 本轮新生成的报告数
+        new_reports_count = len(reports)
+        if new_reports_count > 0:
+            monthly["reports_generated"] = monthly.get("reports_generated", 0) + new_reports_count
+            monthly["last_report_cycle"] = state["last_scan_cycle"]
+        state["monthly_stats"] = monthly
+        _save_growth_state(paths, state)
+    except Exception:
+        # 静默降级：汇总字段写入失败不应影响主流程已产出的结果
+        pass
+
     return {
         "skipped": False,
         "new_candidates": [c.candidate_id for c in new_candidates],

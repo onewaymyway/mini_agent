@@ -5,7 +5,7 @@ llm/providers/nvidia.py — NVIDIA NIM API provider（httpx 原生实现）
 不依赖 openai SDK，避免 SDK 版本兼容性问题。
 
 特性：
-  - verify=False, trust_env=False
+  - verify=False；trust_env 由配置决定（llm_network / providers，未配置时默认直连）
   - 流式（SSE）和非流式
   - reasoning_content 字段提取（思维链流式）
   - tool call 全部通过 system prompt 传递，从响应文本解析
@@ -241,7 +241,7 @@ class NvidiaProvider(ProviderMixin, LLMClient):
                 "Accept": "application/json",
             },
             verify=False,        # 不验证 SSL 证书
-            trust_env=False,     # 不读取环境变量代理
+            trust_env=bool(getattr(self.config, "trust_env", False)),  # 由配置决定（默认直连）
             follow_redirects=True,
         )
 
