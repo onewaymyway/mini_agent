@@ -119,6 +119,25 @@ def _cookie_manager():
     return mgr
 
 
+def _fresh_cookie_manager():
+    """每次门禁运行都新建一个 CookieManager 并存进 session_state。
+
+    CookieManager 的 __init__ 会读取 getAll 组件的值作为快照。如果复用旧对象，
+    刷新后第一轮拿到的快照是空的；组件回传后触发的下一轮 rerun 里仍然读旧对象，
+    于是永远读不到 Cookie，表现为刷新后要求重新登录。每轮重建才能读到最新值
+    （与看板 apps/mini_agent_kanban/app.py 的 _get_cookie_manager 说明一致）。
+    """
+    st = _st()
+    try:
+        import extra_streamlit_components as stx
+    except ImportError:
+        st.session_state.pop(_SESSION_MANAGER_KEY, None)
+        return None
+    mgr = stx.CookieManager(key="mini_agent_web_auth_cookie_manager")
+    st.session_state[_SESSION_MANAGER_KEY] = mgr
+    return mgr
+
+
 def _cookie_get() -> str:
     mgr = _cookie_manager()
     if mgr is None:
@@ -167,6 +186,7 @@ def render_login_gate(app_title: str = "mini-agent",
     paths 可整体指定（看板的 --users-file 等场景）；否则用 auth_dir 或共享目录。
     """
     st = _st()
+    _fresh_cookie_manager()  # 每轮重建，读到的是浏览器当前实际携带的 Cookie
     paths = paths or auth_paths(auth_dir)
     store = UserStore(paths.users)
     tracker = LoginAttemptTracker(paths.attempts)
@@ -201,6 +221,7 @@ def render_login_gate(app_title: str = "mini-agent",
 
     # 整个登录页放进占位容器：登录成功的那一轮要把它清空，否则表单会残留在项目内容上方
     page = st.empty()
+    login_ok = None  # 登录成功时记下 (token, exp)，在容器外写 Cookie（见下方注释）
     with page.container():
         st.markdown(f"## 🔐 {app_title} 登录")
 
@@ -229,13 +250,20 @@ def render_login_gate(app_title: str = "mini-agent",
                 st.session_state.authenticated = True
                 st.session_state.username = username
                 st.session_state.session_id = sid
-                _cookie_set(make_token(username, sid, exp, secret), exp)
-                page.empty()  # 登录成功：清掉登录页，本轮直接放行
-                return True, username
+                login_ok = (make_token(username, sid, exp, secret), exp)
             else:
                 tracker.record_failure(username, client_id)
                 left = max(tracker.max_attempts - _fail_count(tracker, username, client_id), 0)
                 st.error(f"用户名或密码错误。（连续失败达到上限会临时锁定该账户，剩余尝试次数：{left}）")
+
+    if login_ok is not None:
+        # 注意：Cookie 组件必须放在 page.empty() 之后、且不在被清空的容器里。
+        # 若写在容器内并紧接着 empty()，同一轮里组件会被替换掉、从未挂载到浏览器，
+        # setItem 不会执行，结果是 Cookie 从未写入，刷新后只能重新登录。
+        token, exp_ts = login_ok
+        page.empty()  # 登录成功：清掉登录页，本轮直接放行
+        _cookie_set(token, exp_ts)
+        return True, username
 
     return False, ""
 

@@ -328,3 +328,7 @@ Explorer 重构、原始结果与混合合并、三层改进、trace 回放。
 
 1. `llm_provider_trust_env_plan.md` — 计划：按 provider 的 trust_env 优先级与配置位置
 2. `llm_provider_trust_env_implementation_record.md` — 实施记录：落地的改动、测试与已知限制
+
+## web_login_cookie_refresh_fix_record（看板刷新后重新登录）
+
+- `web_login_cookie_refresh_fix_record.md` — 修复记录：Cookie 写入时机与每轮重建 CookieManager，附真实浏览器验证
