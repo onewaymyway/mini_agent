@@ -1,4 +1,5 @@
 {
+  "_comment_trust_env": "trust_env: true 表示 agnes 走系统代理；其它 provider 由 agent_config.json 的 llm_network.trust_env 控制（示例中全局为 false 即直连）",
   "_comment": "此文件包含 API key 等敏感信息，复制为 providers.json 后填写真实值。providers.json 已加入 .gitignore，不会被提交。",
 
   "llm_fallback_chain": [
@@ -28,7 +29,8 @@
         "xxxx"
       ],
       "key_rotation": "round_robin",
-      "key_cooldown": 60
+      "key_cooldown": 60,
+      "trust_env": true
     }
   }
 }

@@ -46,6 +46,7 @@
       ],
       "key_rotation": "passive"
     },
+    "_comment_trust_env": "可选：providers.<name>.trust_env 控制该 provider 是否走系统代理（true=走代理，false=直连），优先级高于 agent_config.json 的 llm_network；详见 docs/llm-proxy-trust-env-guide.md",
     "_comment_openrouter": "OpenRouter：统一网关，可访问 100+ 模型。模型 ID 格式为 'provider/model-name'",
     "openrouter": {
       "api_key": "sk-or-...",
