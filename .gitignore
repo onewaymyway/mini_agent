@@ -104,6 +104,8 @@ test_reports/
 .agent/knowledge_index.json
 .agent/work_index.json
 .agent/work_index.json.bak
+# 同步器/守护进程产生的带 hash 后缀备份文件
+.agent/*.json.bak_[0-9a-f]*
 .agent/growth_reports/
 .agent/growth_*.jsonl
 .agent/growth_*.json
